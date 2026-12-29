@@ -1934,18 +1934,18 @@ function renderAchteckCard(grade,q){
   const vcList=(data,name=grade)=>Object.entries(data).map(([iso,rng])=>vcRowHtml(name,iso,rng)).join('');
   const vcTitle=label=>`<div class="vc-title" style="margin-bottom:8px;">${label}권장 절삭속도 Vc (m/min)</div>`;
   const both=turnVc&&millVc;
-  const vcHtml=(turnVc?vcTitle(both?'터닝 ':'')+vcList(turnVc)+(Object.values(turnVc).some(inTable)?TURN_VC_NOTE:''):'')
-    +(millVc?vcTitle(millGrade!==grade?`밀링 대체 재종 ${millGrade} `:both?'밀링 ':'')+vcList(millVc,millGrade)+(Object.values(millVc).some(inTable)?MILL_VC_NOTE:''):'')
-    +(GRADE_NOTE[grade]?`<div class="vc-note" style="margin-left:0;">${GRADE_NOTE[grade]}</div>`:'');
+  const noteHtml=GRADE_NOTE[grade]?`<div style="font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:10px;">${GRADE_NOTE[grade]}</div>`:'';
+  const vcHtml=noteHtml+(turnVc?vcTitle(both?'터닝 ':'')+vcList(turnVc)+(Object.values(turnVc).some(inTable)?TURN_VC_NOTE:''):'')
+    +(millVc?vcTitle(millGrade!==grade?`${millGrade} 밀링 `:both?'밀링 ':'')+vcList(millVc,millGrade)+(Object.values(millVc).some(inTable)?MILL_VC_NOTE:''):'');
   // 터닝/밀링 구분 뱃지
   const aType = ACHTECK_TYPE[grade] || 'turning';
   const aTypeLabel = aType === 'grooving'
-    ? `<span class="proc-type-label turning">홈·절단</span>${MILL_REPLACED[grade] ? `<span class="proc-type-label milling" style="margin-left:4px;">⬡ 밀링 → ${MILL_REPLACED[grade]}</span>` : ''}`
+    ? `<span class="proc-type-label turning">홈·절단</span>`
     : aType === 'both'
     ? `<span class="proc-type-label turning">⚙ 터닝</span><span class="proc-type-label milling" style="margin-left:4px;">⬡ 밀링</span>`
     : (aType === 'turning'
         ? `<span class="proc-type-label turning">⚙ 터닝</span>`
-        : `<span class="proc-type-label milling">⬡ 밀링${MILL_REPLACED[grade] ? ` → ${MILL_REPLACED[grade]}` : ''}</span>`);
+        : `<span class="proc-type-label milling">⬡ 밀링</span>`);
 
   return `<div class="card grade-card${repIso?' iso-'+repIso:''}" style="border-left-color:var(--accent);">
     <div class="comp-section">
