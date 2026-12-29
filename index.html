@@ -214,6 +214,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Noto S
 .vc-title{font-size:10px;color:var(--text3);letter-spacing:.8px;margin-bottom:6px;}
 .vc-row{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
 .vc-iso{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;flex-shrink:0;}
+.vc-grade{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;color:var(--text2);min-width:48px;}
+.vc-note{font-size:10px;color:var(--text3);margin:0 0 6px 26px;line-height:1.5;}
 .vc-bar-wrap{flex:1;height:5px;background:var(--surface2);border-radius:3px;overflow:hidden;}
 .vc-bar{height:100%;border-radius:3px;opacity:.7;}
 .vc-bar-P{background:#1565c0;} .vc-bar-M{background:#b8860b;} .vc-bar-K{background:#c62828;}
@@ -1138,45 +1140,51 @@ const VC_DB = {
   "AP301M": {"M":{"min":110,"max":180},"S":{"min":30,"max":65}},
   "AP200M": {"P":{"min":80,"max":220},"M":{"min":60,"max":180}},
   "AP100U": {"P":{"min":70,"max":200},"M":{"min":60,"max":180}},
-  // ── 밀링 재종 ──
-  "AP251U": {"P":{"min":160,"max":280},"M":{"min":100,"max":160}},
-  "AP351U": {"P":{"min":130,"max":240},"M":{"min":90,"max":150},"S":{"min":60,"max":80}},
-  "AC251P": {"P":{"min":170,"max":300},"K":{"min":160,"max":300}},
-  "AC301P": {"P":{"min":90,"max":380}},
-  "AP351M": {"P":{"min":130,"max":160},"M":{"min":120,"max":150}},
-  "AP403M": {"S":{"min":70,"max":90}},
-  "AP403S": {"S":{"min":80,"max":110}},
-  "AP251K": {"K":{"min":180,"max":240}},
-  "AC151K": {"K":{"min":170,"max":270}},
-  "AC301K": {"K":{"min":170,"max":220}},
-  "AP151H": {"H":{"min":50,"max":65}},
   "AP301U": {"P":{"min":130,"max":240},"M":{"min":90,"max":150}},
+};
+
+// 밀링 재종 절삭속도 — 카탈로그 P.426~427 표의 최소~최대 (세부 재질과 절삭폭 ae/Dc 1/10~1/1 전체)
+const MILL_VC_DB = {
+  "AP251U": {"P":{"min":90,"max":320},"M":{"min":100,"max":180}},
+  "AP351U": {"P":{"min":70,"max":280},"M":{"min":90,"max":170},"S":{"min":30,"max":110}},
+  "AC251P": {"P":{"min":90,"max":350},"K":{"min":120,"max":380}},
+  "AP351M": {"P":{"min":90,"max":180,"note":"스테인리스(페라이트·마르텐사이트)"},"M":{"min":100,"max":170},"S":{"min":35,"max":120}},
+  "AP403M": {"P":{"min":80,"max":170,"note":"스테인리스(페라이트·마르텐사이트)"},"M":{"min":90,"max":160},"S":{"min":30,"max":120}},
+  "AP403S": {"M":{"min":110,"max":190},"S":{"min":40,"max":120}},
+  "AP251K": {"K":{"min":110,"max":260}},
+  "AC151K": {"K":{"min":120,"max":380}},
+  "AC301K": {"K":{"min":130,"max":280},"H":{"min":50,"max":70}},
+  "AP151H": {"K":{"min":90,"max":210},"H":{"min":40,"max":65}},
+  "AW100K": {"N":{"min":160,"max":2200}},
 };
 
 const VC_ISO_COLOR = {P:'#1565c0',M:'#b8860b',K:'#c62828',N:'#2e7d32',S:'#bf360c',H:'#546e7a'};
 const VC_MAX_REF = 800;
 
-function renderVcSection(gradeNames, isoClass) {
-  const seen = new Set();
-  const rows = [];
-  for (const grade of gradeNames) {
-    if (!VC_DB[grade]) continue;
-    const isos = isoClass && VC_DB[grade][isoClass] ? {[isoClass]: VC_DB[grade][isoClass]} : VC_DB[grade];
-    for (const [iso, rng] of Object.entries(isos)) {
-      const key = `${grade}|${iso}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const barPct = Math.min(100, Math.round(rng.max / VC_MAX_REF * 100));
-      rows.push(`<div class="vc-row">
+function vcRowHtml(grade, iso, rng) {
+  const barPct = Math.min(100, Math.round(rng.max / VC_MAX_REF * 100));
+  return `<div class="vc-row">
         <span class="vc-iso iso-badge iso-${iso}">${iso}</span>
+        <span class="vc-grade">${grade}</span>
         <div class="vc-bar-wrap"><div class="vc-bar vc-bar-${iso}" style="width:${barPct}%"></div></div>
         <span class="vc-range vc-range-${iso}">${rng.min}~${rng.max}</span>
         <span style="font-size:10px;color:var(--text3);">m/min</span>
-      </div>`);
-    }
+      </div>${rng.note ? `<div class="vc-note">${rng.note} 기준</div>` : ''}`;
+}
+const MILL_VC_NOTE = '<div class="vc-note" style="margin-left:0;">세부 재질과 절삭폭에 따른 전체 범위입니다. 카탈로그 P.426~427에서 조건별 값을 확인하세요.</div>';
+
+function renderVcSection(gradeNames, isoClass, isMilling) {
+  const db = isMilling ? MILL_VC_DB : VC_DB;
+  const rows = [], missing = [];
+  for (const grade of new Set(gradeNames)) {
+    const data = db[grade];
+    // 다른 피삭재의 속도를 대신 보여주지 않는다
+    if (!data || (isoClass && !data[isoClass])) { missing.push(grade); continue; }
+    for (const iso of isoClass ? [isoClass] : Object.keys(data)) rows.push(vcRowHtml(grade, iso, data[iso]));
   }
+  if (missing.length) rows.push(`<div class="vc-note" style="margin-left:0;">${missing.join(', ')}: ${isoClass}용 ${isMilling ? '밀링 ' : ''}절삭속도 자료 없음</div>`);
   if (!rows.length) return '';
-  return `<div class="vc-section"><div class="vc-title">권장 절삭속도 Vc (m/min)</div>${rows.join('')}</div>`;
+  return `<div class="vc-section"><div class="vc-title">권장 절삭속도 Vc (m/min)</div>${rows.join('')}${isMilling ? MILL_VC_NOTE : ''}</div>`;
 }
 
 // ── 상태 ──
@@ -1741,12 +1749,12 @@ function renderRankList(ranked, chipCls){
   ).join('')+'</div>';
 }
 
-function renderGradeIsoBlock(tab){
+function renderGradeIsoBlock(tab, side){
   const isoClass=tab.iso_class||'';
   const coatingLbl=COATING_LABEL[tab.coating]||tab.coating||'';
   const chipCls=isoClass?`grade-chip iso-chip-${isoClass}`:'grade-chip';
   const gradeNames=[...new Set(tab.achteck_ranked.flat())];
-  const vcHtml=renderVcSection(gradeNames, isoClass);
+  const vcHtml=renderVcSection(gradeNames, isoClass, side==='right');
   return `<div class="iso-block">
     <div class="iso-block-header">
       ${isoClass?`<span class="iso-badge iso-${isoClass}">${isoClass}</span>`:''}
@@ -1776,7 +1784,7 @@ function renderTabCard(id,leftLabel,rightLabel,leftTabs,rightTabs,renderBlock,ac
   const leftActive=defaultLeft||!rightTabs.length;
   if(!hasBoth){
     const tabs=leftTabs.length?leftTabs:rightTabs;
-    return tabs.map(t=>renderBlock(t)).join('');
+    return tabs.map(t=>renderBlock(t, leftTabs.length?'left':'right')).join('');
   }
   const lIso=leftTabs[0]?.iso_class||'';
   const rIso=rightTabs[0]?.iso_class||'';
@@ -1786,8 +1794,8 @@ function renderTabCard(id,leftLabel,rightLabel,leftTabs,rightTabs,renderBlock,ac
     <button class="tab-btn ${lA}" data-card="${id}" data-side="left" data-iso="${lIso}">${leftLabel}</button>
     <button class="tab-btn ${rA}" data-card="${id}" data-side="right" data-iso="${rIso}">${rightLabel}</button>
   </div>
-  <div class="tab-panel ${leftActive?'active':''}" data-card="${id}" data-side="left">${leftTabs.map(t=>renderBlock(t)).join('')}</div>
-  <div class="tab-panel ${!leftActive?'active':''}" data-card="${id}" data-side="right">${rightTabs.map(t=>renderBlock(t)).join('')}</div>`;
+  <div class="tab-panel ${leftActive?'active':''}" data-card="${id}" data-side="left">${leftTabs.map(t=>renderBlock(t,'left')).join('')}</div>
+  <div class="tab-panel ${!leftActive?'active':''}" data-card="${id}" data-side="right">${rightTabs.map(t=>renderBlock(t,'right')).join('')}</div>`;
 }
 
 
@@ -1828,7 +1836,7 @@ function setSearchTab(tab) {
 function doSearch(){
   const q=currentQuery.trim(); if(!q){ showEmpty(); return; }
   const nq=norm(q);
-  const achteckHits=Object.keys(VC_DB).filter(ag=>norm(ag).includes(nq));
+  const achteckHits=Object.keys({...VC_DB, ...MILL_VC_DB}).filter(ag=>norm(ag).includes(nq));
   let grades=GRADES.filter(g=>{
     if(currentFilter==='chipbreaker') return false;
     if(currentBrand!=='all'&&g.brand!==currentBrand) return false;
@@ -1904,19 +1912,13 @@ function renderResults(grades,chips,q,achteckHits=[]){
 }
 
 function renderAchteckCard(grade,q){
-  const vcData=VC_DB[grade];
-  const isos=Object.keys(vcData);
-  const repIso=isos[0]||'';
-  const vcRows=isos.map(iso=>{
-    const rng=vcData[iso];
-    const barPct=Math.min(100,Math.round(rng.max/VC_MAX_REF*100));
-    return `<div class="vc-row">
-      <span class="vc-iso iso-badge iso-${iso}">${iso}</span>
-      <div class="vc-bar-wrap"><div class="vc-bar vc-bar-${iso}" style="width:${barPct}%"></div></div>
-      <span class="vc-range vc-range-${iso}">${rng.min}~${rng.max}</span>
-      <span style="font-size:10px;color:var(--text3);">m/min</span>
-    </div>`;
-  }).join('');
+  const turnVc=VC_DB[grade], millVc=MILL_VC_DB[grade];
+  const repIso=Object.keys(turnVc||millVc)[0]||'';
+  const vcList=data=>Object.entries(data).map(([iso,rng])=>vcRowHtml(grade,iso,rng)).join('');
+  const vcTitle=label=>`<div class="vc-title" style="margin-bottom:8px;">${label}권장 절삭속도 Vc (m/min)</div>`;
+  const both=turnVc&&millVc;
+  const vcHtml=(turnVc?vcTitle(both?'터닝 ':'')+vcList(turnVc):'')
+    +(millVc?vcTitle(both?'밀링 ':'')+vcList(millVc)+MILL_VC_NOTE:'');
   // 터닝/밀링 구분 뱃지
   const aType = ACHTECK_TYPE[grade] || 'turning';
   const aTypeLabel = aType === 'both'
@@ -1931,8 +1933,7 @@ function renderAchteckCard(grade,q){
       <span class="comp-grade-text">${hl(grade,q)}</span>
       <span style="margin-left:auto;display:flex;gap:4px;align-items:center;">${aTypeLabel}</span>
     </div>
-    <div class="vc-title" style="margin-bottom:8px;">권장 절삭속도 Vc (m/min)</div>
-    ${vcRows}
+    ${vcHtml}
   </div>`;
 }
 
@@ -2030,7 +2031,7 @@ const CUTTER_DB = [
      {code:'SDGT 09T3AEEN-MM4', grades:['AP251U','AP351U'], mto:['AP251U','AP351U'], iso:['P','M']},
    ],
    cutterCodes:['AFM45-032-Z04-A16R-SD09-C','AFM45-040-Z05-A16R-SD09-C','AFM45-050-Z05-A22R-SD09-C','AFM45-050-Z06-A22R-SD09-C','AFM45-063-Z05-A22R-SD09-C','AFM45-063-Z07-A22R-SD09-C','AFM45-080-Z06-A27R-SD09-C','AFM45-080-Z09-A27R-SD09-C','AFM45-100-Z07-A32R-SD09-C','AFM45-100-Z11-A32R-SD09-C','AFM45-125-Z08-A40R-SD09-C','AFM45-016-Z02-W16R-SD09-C','AFM45-020-Z02-W20R-SD09-C','AFM45-025-Z03-W25R-SD09-C','AFM45-032-Z03-W32R-SD09-C'],
-   apps:['face_milling'], iso:['P','M','K'], page:266},
+   apps:['face_milling','chamfer_milling'], iso:['P','M','K'], page:266},
 
   {id:'AFM90-SD09', series:'페이스 밀링 커터 90°', angle:90, max_ap:7, dia:[25,100],
    insert:'SD..09T3',
@@ -2040,7 +2041,7 @@ const CUTTER_DB = [
      {code:'SDGT 09T3PDER-MR6', grades:['AP251U','AP351U','AP251K'], mto:['AP251U'], iso:['P','K']},
    ],
    cutterCodes:['AFM90-040-Z04-A16R-SD09-C','AFM90-050-Z05-A22R-SD09-C','AFM90-063-Z06-A22R-SD09-C','AFM90-080-Z08-A27R-SD09-C','AFM90-100-Z10-A32R-SD09-C','AFM90-025-Z02-W25R-SD09-C','AFM90-032-Z03-W32R-SD09-C'],
-   apps:['square_shoulder','face_milling'], iso:['P','M','K'], page:268},
+   apps:['face_milling','square_shoulder'], iso:['P','M','K'], page:268},
 
   {id:'AFM89-SD09', series:'페이스 밀링 커터 89°', angle:89.5, max_ap:7, dia:[25,80],
    insert:'SD..09T3',
@@ -2051,7 +2052,7 @@ const CUTTER_DB = [
      {code:'SDMT 09T320N-MR2', grades:['AP251U','AP351M','AP403M','AP251K','AC151K'], iso:['P','M','K']},
    ],
    cutterCodes:['AFM89-040-Z04-A16R-SD09','AFM89-050-Z05-A22R-SD09','AFM89-063-Z06-A22R-SD09','AFM89-080-Z07-A27R-SD09','AFM89-025-Z02-W25R-SD09','AFM89-032-Z03-W32R-SD09','AFM89-040-Z04-W40R-SD09','AFM89-025-Z02-M12R-SD09','AFM89-032-Z02-M16R-SD09','AFM89-032-Z03-M16R-SD09'],
-   apps:['square_shoulder','face_milling'], iso:['P','M','K','S'], page:270},
+   apps:['face_milling','square_shoulder'], iso:['P','M','K','S'], page:270},
 
   {id:'AFM45-SD12', series:'페이스 밀링 커터 45°', angle:45, max_ap:6, dia:[50,125],
    insert:'SD..1204',
@@ -2061,7 +2062,7 @@ const CUTTER_DB = [
      {code:'SDKT 1204AEEN-MR2', grades:['AP251U','AC251P','AP251K'], mto:['AP251U'], iso:['P','M','K']},
    ],
    cutterCodes:['AFM45-050-Z04-A22R-SD12-C','AFM45-063-Z05-A22R-SD12-C','AFM45-080-Z06-A27R-SD12-C','AFM45-100-Z07-A32R-SD12-C','AFM45-125-Z08-A40R-SD12-C'],
-   apps:['face_milling'], iso:['P','M','K','S'], page:272},
+   apps:['face_milling','chamfer_milling'], iso:['P','M','K','S'], page:272},
 
   {id:'AFM90-SD12', series:'페이스 밀링 커터 90°', angle:90, max_ap:11, dia:[50,125],
    insert:'SD..1204',
@@ -2070,7 +2071,7 @@ const CUTTER_DB = [
      {code:'SDMT 120412EN-MM3', grades:['AP251U','AP351U','AC251P','AC301K'], mto:['AC251P'], iso:['P','M','K']},
    ],
    cutterCodes:['AFM90-050-Z04-A22R-SD12-C','AFM90-063-Z05-A22R-SD12-C','AFM90-080-Z06-A27R-SD12-C','AFM90-100-Z08-A32R-SD12-C','AFM90-125-Z10-A40R-SD12-C'],
-   apps:['square_shoulder','face_milling'], iso:['P','M','K','S'], page:274},
+   apps:['face_milling','square_shoulder'], iso:['P','M','K','S'], page:274},
 
   {id:'AFM89-SD12', series:'페이스 밀링 커터 89°', angle:89.5, max_ap:9, dia:[50,125],
    insert:'SD..1204',
@@ -2082,7 +2083,7 @@ const CUTTER_DB = [
      {code:'SDMT 120408N-MR2', grades:['AP251U','AC251P','AP351M','AP403M','AP251K','AC151K'], iso:['P','M','K']},
    ],
    cutterCodes:['AFM89-050-Z04-A22R-SD12','AFM89-063-Z05-A22R-SD12','AFM89-080-Z07-A27R-SD12','AFM89-100-Z08-A32R-SD12','AFM89-125-Z09-A40R-SD12','AFM89-125-Z10-A40R-SD12'],
-   apps:['square_shoulder','face_milling'], iso:['P','M','K','S'], page:276},
+   apps:['face_milling','square_shoulder'], iso:['P','M','K','S'], page:276},
 
   {id:'AFM45-SN12', series:'페이스 밀링 커터 45°', angle:45, max_ap:6, dia:[50,315],
    insert:'SN..1206',
@@ -2216,7 +2217,7 @@ const CUTTER_DB = [
      {code:'TDMT 150540R-MM4', grades:['AP403M'], iso:['P','M','S']},
    ],
    cutterCodes:['ASM90-040-Z04-A16R-TD15-C','ASM90-050-Z04-A22R-TD15-C','ASM90-050-Z05-A22R-TD15-C','ASM90-063-Z04-A22R-TD15-C','ASM90-063-Z05-A22R-TD15-C','ASM90-063-Z06-A22R-TD15-C','ASM90-080-Z05-A27R-TD15-C','ASM90-080-Z06-A27R-TD15-C','ASM90-080-Z07-A27R-TD15-C','ASM90-100-Z06-A32R-TD15-C','ASM90-100-Z08-A32R-TD15-C','ASM90-125-Z07-A40R-TD15-C','ASM90-125-Z09-A40R-TD15-C','ASM90-160-Z08-A40R-TD15','ASM90-160-Z10-A40R-TD15','ASM90-200-Z09-A60R-TD15','ASM90-250-Z11-A60R-TD15-M','ASM90-032-Z02-C32R-TD15-C','ASM90-032-Z02-C32R-TD15-L200-C','ASM90-040-Z03-C32R-TD15-C','ASM90-040-Z03-C32R-TD15-L200-C'],
-   apps:['square_shoulder','slot_milling'], iso:['P','M','K','N','S'], page:319},
+   apps:['square_shoulder','slot_milling','pocket_milling'], iso:['P','M','K','N','S'], page:319},
 
   {id:'ASM90-SO12', series:'직각 밀링 커터 90°', angle:90, max_ap:9, dia:[32,250],
    insert:'SO..1204',
@@ -2406,13 +2407,23 @@ const CUTTER_DB = [
   // ═══════════════════════════════
   // ═══════════════════════════════
 
+  {id:'APM00-RP', series:'프로파일 밀링 커터 (볼노즈)', angle:0, max_ap:28, ap_by_dia:{16:14,20:18,32:28}, dia:[16,32],
+   insert:'RPM 080/100/160',
+   ins_codes:[
+     {code:'RPM 080ER-MM4', grades:['AP251U','AP351M','AP403M','AP403S'], iso:['P','M','S'], body:'-RP080'},
+     {code:'RPM 100ER-MM4', grades:['AP251U','AP351M','AP403M','AP403S'], mto:['AP403M'], iso:['P','M','S'], body:'-RP100'},
+     {code:'RPM 160ER-MM4', grades:['AP351M','AP403M'], mto:['AP351M'], iso:['P','M','S'], body:'-RP160'},
+   ],
+   cutterCodes:['APM00-016-Z02-C20R-RP080-L120-C','APM00-020-Z02-C25R-RP100-L126-C','APM00-020-Z02-C25R-RP100-L176-C','APM00-032-Z02-C32R-RP160-L130-C','APM00-016-Z02-M10R-RP080-C','APM00-020-Z02-M10R-RP100-C','APM00-032-Z02-M16R-RP160-C'],
+   apps:['profile_milling'], iso:['P','M','S'], page:372},
+
   {id:'APM00-RO08', series:'프로파일 밀링 커터 R8', angle:0, max_ap:4, dia:[16,25],
    insert:'RO..0803..M0E',
    ins_codes:[
      {code:'ROHT 0803MOE-MM3', grades:['AP403M','AP403S'], iso:['P','M','S']},
    ],
    cutterCodes:['APM00-025-Z04-C25R-RO08-L116-C','APM00-016-Z02-W16R-RO08-L100','APM00-020-Z03-M10R-RO08-C'],
-   apps:['profile_milling','high_feed'], iso:['P','M','S'], page:374},
+   apps:['profile_milling','high_feed','pocket_milling'], iso:['P','M','S'], page:374},
 
   {id:'APM00-RO08-N', series:'프로파일 밀링 커터 R8', angle:0, max_ap:4, dia:[16,25],
    insert:'RO..0803..M4E',
@@ -2420,7 +2431,7 @@ const CUTTER_DB = [
      {code:'ROHT 0803M4E-MM3', grades:['AP403M','AP403S'], iso:['P','M','S']},
    ],
    cutterCodes:['APM00-020-Z03-C20R-RO08-L120-N-C','APM00-025-Z04-C25R-RO08-L116-N-C','APM00-016-Z02-W16R-RO08-L100-N','APM00-020-Z03-M10R-RO08-N-C'],
-   apps:['profile_milling','high_feed'], iso:['P','M','S'], page:376},
+   apps:['profile_milling','high_feed','pocket_milling'], iso:['P','M','S'], page:376},
 
   {id:'APM00-RO10', series:'프로파일 밀링 커터 R10', angle:0, max_ap:5, dia:[25,50],
    insert:'RO..10T3',
@@ -2429,7 +2440,7 @@ const CUTTER_DB = [
      {code:'ROMT 10T3M4E-MR6', grades:['AP351U','AP403M','AP403S'], mto:['AP351U'], iso:['P','M']},
    ],
    cutterCodes:['APM00-040-Z05-A16R-RO10-C','APM00-050-Z06-A22R-RO10-C','APM00-025-Z03-C25R-RO10-L225-C','APM00-032-Z04-C32R-RO10-L130-C','APM00-025-Z03-M12R-RO10-C','APM00-032-Z04-M16R-RO10-C'],
-   apps:['profile_milling','high_feed'], iso:['P','M','S'], page:378},
+   apps:['profile_milling','high_feed','pocket_milling'], iso:['P','M','S'], page:378},
 
   // ═══════════════════════════════
   // 추가 페이스 밀링 (SN12/SN19 계열)
@@ -2537,7 +2548,7 @@ const CUTTER_DB = [
      {code:'WNGU 040308R-MM4', grades:['AP251U','AP351M','AP403M','AP251K'], iso:['P','M','K']},
    ],
    cutterCodes:['ASM90-040-Z05-A16R-WN04-C','ASM90-020-Z02-C20R-WN04-C','ASM90-025-Z04-C25R-WN04-C','ASM90-032-Z05-C32R-WN04-C'],
-   apps:['square_shoulder','slot_milling','pocket_milling'], iso:['P','M','K'], page:312},
+   apps:['square_shoulder','slot_milling'], iso:['P','M','K'], page:312},
 
   {id:'ASM90-WN08-N', series:'직각 밀링 커터 90°', angle:90, max_ap:7, dia:[40,250],
    insert:'WNMU0806',
@@ -2565,7 +2576,7 @@ const CUTTER_DB = [
      {code:'ROMT 1204M6E-MR6', grades:['AP251U','AP403M','AP403S'], mto:['AP251U'], iso:['P','M']},
    ],
    cutterCodes:['APM00-040-Z04-A16R-RO12-C','APM00-050-Z05-A22R-RO12-C','APM00-063-Z06-A22R-RO12-C','APM00-080-Z07-A27R-RO12-C','APM00-032-Z03-C32R-RO12-L120-C','APM00-040-Z04-M16R-RO12-C'],
-   apps:['profile_milling','high_feed'], iso:['P','M','S'], page:380},
+   apps:['profile_milling','high_feed','pocket_milling'], iso:['P','M','S'], page:380},
 
   {id:'APM00-RO16', series:'프로파일 밀링 커터 R16', angle:0, max_ap:8, dia:[63,100],
    insert:'RO..1605',
@@ -2574,7 +2585,7 @@ const CUTTER_DB = [
      {code:'ROMT 1605M6E-MR6', grades:['AC251P','AP403M','AP403S'], iso:['P','M']},
    ],
    cutterCodes:['APM00-063-Z05-A22R-RO16-C','APM00-080-Z06-A27R-RO16-C','APM00-100-Z07-A32R-RO16-C'],
-   apps:['profile_milling','high_feed'], iso:['P','M','S'], page:382},
+   apps:['profile_milling','high_feed','pocket_milling'], iso:['P','M','S'], page:382},
 
   {id:'APM00-RO20', series:'프로파일 밀링 커터 R20', angle:0, max_ap:10, dia:[100,160],
    insert:'RO..2006',
@@ -2583,7 +2594,7 @@ const CUTTER_DB = [
      {code:'ROMT 2006M8E-MR6', grades:['AP403M','AC301K','AP403S'], mto:['AC301K'], iso:['P','M']},
    ],
    cutterCodes:['APM00-100-Z06-A32R-RO20-C','APM00-125-Z07-A40R-RO20-C','APM00-160-Z08-A40R-RO20'],
-   apps:['profile_milling','high_feed'], iso:['P','M','S'], page:384},
+   apps:['profile_milling','high_feed','pocket_milling'], iso:['P','M','S'], page:384},
 
   // ═══════════════════════════════
   // 챔퍼 밀링 (ACM45)
@@ -2627,7 +2638,7 @@ const CUTTER_DB = [
    apps:['face_milling'], iso:['K'], page:299},
 ];
 
-const ACHTECK_TYPE = {"AC052P": "turning", "AC152P": "turning", "AC202K": "turning", "ACK15A": "turning", "AC252P": "turning", "AC350P": "turning", "AC200M": "turning", "AC100M": "turning", "AP251U": "milling", "AP301U": "both", "AC100K": "turning", "AC102K": "turning", "AC301K": "milling", "AP251K": "milling", "AP010S": "turning", "AP100S": "turning", "AP100U": "turning", "AP200U": "turning", "AP200M": "turning", "AP301M": "turning", "AC151K": "milling", "AP351U": "milling", "AP351M": "milling", "AC251P": "milling", "AC301P": "milling", "AP403M": "milling", "AP403S": "milling", "AW100K": "turning", "AT202": "turning", "AT210A": "turning", "PB90": "turning", "PB30": "turning", "PB60": "turning", "PD20": "turning"};
+const ACHTECK_TYPE = {"AC052P": "turning", "AC152P": "turning", "AC202K": "turning", "ACK15A": "turning", "AC252P": "turning", "AC350P": "turning", "AC200M": "turning", "AC100M": "turning", "AP251U": "milling", "AP301U": "both", "AC100K": "turning", "AC102K": "turning", "AC301K": "milling", "AP251K": "milling", "AP010S": "turning", "AP100S": "turning", "AP100U": "turning", "AP200U": "turning", "AP200M": "turning", "AP301M": "turning", "AC151K": "milling", "AP351U": "milling", "AP351M": "milling", "AC251P": "milling", "AC301P": "milling", "AP403M": "milling", "AP403S": "milling", "AW100K": "both", "AT202": "turning", "AT210A": "turning", "PB90": "turning", "PB30": "turning", "PB60": "turning", "PD20": "turning"};
 
 // ── grade → cutter 역매핑 ──
 // 밀링 재종별 적용 피삭재 (카탈로그 P.398~399 재종 설명, P.426~427 절삭조건표) — 앞쪽이 우선 추천
@@ -2646,10 +2657,12 @@ function insertsForIso(cutter, iso, bodyCodes) {
     .filter(ic => !ic.body || bodyCodes.some(code => code.includes(ic.body)))
     .map(ic => ({...ic, grades: MILL_ISO_GRADES[iso].filter(g => ic.grades.includes(g))}));
 }
+// 공구경별 최대 절입이 다른 커터 처리
+const maxApAt = (c, dia) => c.ap_by_dia?.[dia] ?? c.max_ap;
 const isMadeToOrder = (ic, g) => (ic.mto||[]).includes(g);
 
 document.getElementById('ins-series-grid').innerHTML =
-  [...new Set(CUTTER_DB.flatMap(c => c.ins_codes.map(ic => ic.code.slice(0,4))))].sort().map(s =>
+  [...new Set(CUTTER_DB.flatMap(c => c.ins_codes.map(ic => ic.code.split(' ')[0])))].sort().map(s =>
     `<div class="nav-option" style="padding:8px 4px;" onclick="insSelectSeries('${s}')"><div style="font-size:13px;font-weight:700;color:var(--text1);">${s}</div></div>`
   ).join('');
 
@@ -2698,6 +2711,7 @@ const CAT_MAP = {
   'APE90-LN09': [340, 341, 342],
   'APE90-LN13': [343, 344, 345],
   'APE90-AO12': [346, 347, 348, 349],
+  'APM00-RP': [372, 373],
   'APM00-RO08': [374, 375],
   'APM00-RO08-N': [376, 377],
   'APM00-RO10': [378, 379],
@@ -2770,7 +2784,7 @@ const CATALOG_PAGES = {
 };
 
 // 규격표 없이 호환 인서트 표가 있는 페이지 / 규격표 페이지 (나머지는 절삭조건 등)
-const CAT_INSERT_PAGES = new Set([260, 262, 265, 267, 269, 271, 273, 275, 277, 279, 280, 282, 285, 286, 290, 293, 297, 300, 303, 306, 309, 311, 313, 315, 318, 321, 325, 329, 333, 336, 338, 342, 345, 348, 352, 359, 375, 377, 379, 381, 383, 385, 387, 389]);
+const CAT_INSERT_PAGES = new Set([260, 262, 265, 267, 269, 271, 273, 275, 277, 279, 280, 282, 285, 286, 290, 293, 297, 300, 303, 306, 309, 311, 313, 315, 318, 321, 325, 329, 333, 336, 338, 342, 345, 348, 352, 359, 373, 375, 377, 379, 381, 383, 385, 387, 389]);
 const CAT_SPEC_PAGES = new Set([259, 261, 263, 264, 266, 268, 270, 272, 274, 276, 278, 281, 284, 287, 289, 291, 292, 295, 296, 299, 302, 304, 305, 307, 308, 310, 312, 314, 317, 319, 320, 323, 324, 326, 328, 331, 332, 335, 337, 340, 341, 343, 344, 346, 347, 350, 351, 354, 355, 358, 360, 361, 365, 366, 369, 372, 374, 376, 378, 380, 382, 384, 386, 388]);
 function catPageType(page) {
   return CAT_SPEC_PAGES.has(page) ? '커터규격' : CAT_INSERT_PAGES.has(page) ? '호환인서트' : '추가정보';
@@ -2842,7 +2856,7 @@ function buildAPButtons(app, dia) {
       return m && parseInt(m[1]) === dia;
     });
     if (!hasDC) return;
-    validMaxAps.add(c.max_ap);
+    validMaxAps.add(maxApAt(c, dia));
   });
   const grid = document.getElementById('nav-ap-grid');
   grid.innerHTML = AP_LEVELS.map(ap => {
@@ -2871,7 +2885,7 @@ function buildISOButtons(app, dia, ap) {
   CUTTER_DB.forEach(c => {
     if (!c.apps.includes(app)) return;
     if (c.dia[0] > dia || c.dia[1] < dia) return;
-    if (c.max_ap < threshold) return;
+    if (maxApAt(c, dia) < threshold) return;
     const hasDC = (c.cutterCodes||[]).some(code => {
       const m = code.match(/^[^-]+-(\d{2,3})-/);
       return m && parseInt(m[1]) === dia;
@@ -2956,7 +2970,7 @@ function navShowResult() {
     if (navState.app === 'face_milling' && c.apps[0] === 'square_shoulder') return false;
     if (c.dia[0] > dia || c.dia[1] < dia) return false;
     const apThreshold = apMax >= 999 ? 15.01 : apMax;
-    if (c.max_ap < apThreshold) return false;
+    if (maxApAt(c, dia) < apThreshold) return false;
     if (!c.iso.includes(navState.iso)) return false;
     // 실제 제품코드에 선택한 직경이 존재하는지 확인
     const hasDC = (c.cutterCodes||[]).some(code => {
@@ -3067,8 +3081,8 @@ function navShowResult() {
           </button>
         </div>
         <div class="nav-result-specs" style="margin-bottom:8px;">
-          <span class="nav-spec-tag">접근각 ${c.angle}°</span>
-          <span class="nav-spec-tag">ap max ${c.max_ap}mm</span>
+          ${c.angle ? `<span class="nav-spec-tag">접근각 ${c.angle}°</span>` : ''}
+          <span class="nav-spec-tag">ap max ${maxApAt(c, dia)}mm</span>
           <span class="nav-spec-tag">Ø${c.dia[0]}~${c.dia[1]}mm</span>
           <span class="nav-spec-tag" style="font-family:'JetBrains Mono',monospace;">${c.insert}</span>
         </div>
@@ -3090,71 +3104,6 @@ function navShowResult() {
   hPush('navigator', 'result');
 }
 
-// 인서트 형번 → 아크텍 밀링 재종 매핑 (카탈로그 기준)
-const INSERT_GRADE_MAP = {
-  'LN': ['AP251U','AP351U','AP251K','AC301K','AC151K'],
-  'AO': ['AP251U','AP351U','AP251K','AC301K'],
-  'AP': ['AP251U','AP351U','AP403M','AP403S'],
-  'SO': ['AP251U','AP351U','AP251K','AC301K'],
-  'TD': ['AP251U','AP351U','AP251K'],
-  'OD': ['AP251U','AC251P','AP251K','AC301K'],
-  'ON': ['AP251U','AC251P','AP251K'],
-  'SD': ['AP251U','AP351U','AP251K','AC301K'],
-  'SN': ['AP251U','AP351U','AP403M'],
-  'HN': ['AP403M','AP403S','AP251U'],
-  'XN': ['AP403M','AP403S','AP251U'],
-  'XD': ['AP251U','AP351U','AP403M'],
-  'RO': ['AP251U','AP351U','AP403M'],
-};
-const ISO_COLOR = {P:'#1565c0',M:'#b8860b',K:'#c62828',N:'#2e7d32',S:'#bf360c',H:'#546e7a'};
-
-function navShowGradePanel(cutterId) {
-  const panel = document.getElementById('grade-panel-' + cutterId);
-  if (!panel) return;
-  if (panel.style.display === 'block') { panel.style.display = 'none'; return; }
-
-  // 커터 찾기
-  const cutter = CUTTER_DB.find(c => c.id === cutterId);
-  if (!cutter) return;
-
-  const iso = navState.iso;
-  const prefix = (cutter.ins_codes && cutter.ins_codes[0]) ? cutter.ins_codes[0].substring(0,2) : '';
-  const candidates = INSERT_GRADE_MAP[prefix] || [];
-
-  // ISO 필터 + VC_DB 보유 재종만
-  const grades = candidates.filter(g => VC_DB[g] && VC_DB[g][iso]);
-
-  if (!grades.length) {
-    panel.innerHTML = `<div style="font-size:12px;color:var(--text3);text-align:center;padding:8px;">
-      ${iso}계열 재종 데이터가 없습니다
-    </div>`;
-    panel.style.display = 'block';
-    return;
-  }
-
-  const isoColor = ISO_COLOR[iso] || 'var(--accent)';
-  let html = `<div style="font-size:10px;color:var(--text3);font-weight:700;letter-spacing:.8px;margin-bottom:8px;">
-    추천 밀링 재종 · ${iso}계열
-  </div>`;
-
-  grades.forEach(g => {
-    const vcData = VC_DB[g][iso];
-    html += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;
-      background:#fff;border-radius:7px;padding:7px 10px;border:1px solid var(--border);">
-      <span style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;
-        color:${isoColor};min-width:70px;">${g}</span>
-      <div style="flex:1;height:5px;background:var(--surface2);border-radius:3px;overflow:hidden;">
-        <div style="height:100%;background:${isoColor};opacity:.6;
-          width:${Math.min(100,Math.round(vcData.max/800*100))}%;border-radius:3px;"></div>
-      </div>
-      <span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;
-        color:${isoColor};white-space:nowrap;">${vcData.min}~${vcData.max} m/min</span>
-    </div>`;
-  });
-
-  panel.innerHTML = html;
-  panel.style.display = 'block';
-}
 function navBackFromResult() { hBackTo('navigator', 4); }
 
 // ── 인서트 검색 ──
@@ -3715,6 +3664,8 @@ const CAT_PAGES = {
   '369': 'images/catp_369.jpg',
   '370': 'images/catp_370.jpg',
   '371': 'images/catp_371.jpg',
+  '372': 'images/catp_372.jpg',
+  '373': 'images/catp_373.jpg',
   '374': 'images/catp_374.jpg',
   '375': 'images/catp_375.jpg',
   '376': 'images/catp_376.jpg',
